@@ -149,7 +149,9 @@ if(GTA6RT_METAL_TESTS)
                        ENVIRONMENT "MTL_DEBUG_LAYER=1;MTL_SHADER_VALIDATION=1;MTL_SHADER_VALIDATION_REPORT_TO_STDERR=1")
   # A real command-buffer failure (inject_command_buffer_failure). The no-repair run is the negative control; an
   # injected own error must fail the hazard case, an injected victim must be repeated.
-  set_tests_properties(metal_hazards_gpu_error_no_repair PROPERTIES ENVIRONMENT "GTA6RT_METAL_NO_ERROR_REPAIR=1")
+  set_tests_properties(metal_hazards_gpu_error PROPERTIES ENVIRONMENT "GTA6RT_METAL_GPU_ERRORS=continue")
+  set_tests_properties(metal_hazards_gpu_error_no_repair PROPERTIES
+                       ENVIRONMENT "GTA6RT_METAL_NO_ERROR_REPAIR=1;GTA6RT_METAL_GPU_ERRORS=continue")
   set_tests_properties(metal_hazards_own_error PROPERTIES
                        PASS_REGULAR_EXPRESSION "1 of 12 iterations read a wrong target \\(1 reads failed; 0 repeated")
   set_tests_properties(metal_hazards_victim_retry PROPERTIES
