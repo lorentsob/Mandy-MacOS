@@ -103,6 +103,7 @@ if(GTA6RT_METAL_TESTS)
   add_test(NAME metal_hazards_validation_fault COMMAND metal_test_hazards --only validation_fault)
   add_test(NAME metal_hazards_gpu_error COMMAND metal_test_hazards --only gpu_error)
   add_test(NAME metal_hazards_gpu_error_no_repair COMMAND metal_test_hazards --only gpu_error)
+  add_test(NAME metal_hazards_gpu_error_stop COMMAND metal_test_hazards --only gpu_error_stop)
   add_test(NAME metal_hazards_own_error COMMAND metal_test_hazards --only same_list --iterations 12 --heavy 400 --inject 5)
   add_test(NAME metal_hazards_victim_retry COMMAND metal_test_hazards --only same_list --iterations 12 --heavy 400 --inject 5 --inject-victim)
   add_test(NAME metal_compute COMMAND metal_test_compute "${_route_a_out}/manifest.txt")
@@ -129,7 +130,7 @@ if(GTA6RT_METAL_TESTS)
   set_tests_properties(metal_device metal_present metal_triangle metal_rect_list metal_game_shaders metal_hazards
                        metal_hazards_validation metal_hazards_table_sets metal_hazards_epoch metal_hazards_residency_check
                        metal_hazards_residency_negative metal_hazards_validation_fault metal_hazards_gpu_error
-                       metal_hazards_gpu_error_no_repair metal_hazards_own_error metal_hazards_victim_retry metal_compute metal_draw2 metal_mesh metal_hostmem metal_hostmem_validation
+                       metal_hazards_gpu_error_no_repair metal_hazards_gpu_error_stop metal_hazards_own_error metal_hazards_victim_retry metal_compute metal_draw2 metal_mesh metal_hostmem metal_hostmem_validation
                        metal_present2 metal_memory
                        PROPERTIES TIMEOUT 300 SKIP_RETURN_CODE 77)
   set_tests_properties(metal_hazards_validation PROPERTIES
@@ -152,6 +153,7 @@ if(GTA6RT_METAL_TESTS)
   set_tests_properties(metal_hazards_gpu_error PROPERTIES ENVIRONMENT "GTA6RT_METAL_GPU_ERRORS=continue")
   set_tests_properties(metal_hazards_gpu_error_no_repair PROPERTIES
                        ENVIRONMENT "GTA6RT_METAL_NO_ERROR_REPAIR=1;GTA6RT_METAL_GPU_ERRORS=continue")
+  set_tests_properties(metal_hazards_gpu_error_stop PROPERTIES ENVIRONMENT_MODIFICATION "GTA6RT_METAL_GPU_ERRORS=unset:")
   set_tests_properties(metal_hazards_own_error PROPERTIES
                        PASS_REGULAR_EXPRESSION "1 of 12 iterations read a wrong target \\(1 reads failed; 0 repeated")
   set_tests_properties(metal_hazards_victim_retry PROPERTIES

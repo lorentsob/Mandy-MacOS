@@ -680,6 +680,62 @@ void gpu_error(Env& e) {
     e.images->clear(kImageSlot);
 }
 
+// The default policy (no GTA6RT_METAL_GPU_ERRORS=continue): the first command buffer that fails with its own error stops
+// the device. The next wait reports device_lost and every later execute answers device_lost without running anything.
+// The flag is per process, so this case runs on its own (`--only gpu_error_stop`).
+void gpu_error_stop(Env& e) {
+    if (const char* v = std::getenv("MTL_DEBUG_LAYER"); v && *v && *v != '0') {
+        std::printf("gpu_error_stop: skipped (MTL_DEBUG_LAYER aborts on the released buffer the injection uses)\n");
+        std::exit(77);
+    }
+    if (const char* v = std::getenv("GTA6RT_METAL_GPU_ERRORS"); v && !std::strcmp(v, "continue")) {
+        std::printf("gpu_error_stop: skipped (GTA6RT_METAL_GPU_ERRORS=continue)\n");
+        std::exit(77);
+    }
+    constexpr std::uint64_t kShort = 2'000'000'000ull;
+    CHECK(e.q->wait_idle(10'000'000'000ull) == Status::ok, "gpu_error_stop: idle before");
+    auto T = make_rt(e, kOut, nullptr, "T");
+    CHECK(T != nullptr, "gpu_error_stop: texture");
+    if (!T) return;
+    const auto list = [&] {
+        auto l = e.dev->create_command_list(QueueType::direct);
+        draw_heavy(e, *l, T.get(), color_for(12), 1);
+        return l;
+    };
+    auto before = list();
+    CHECK(run(e, *before) && e.q->wait_idle(kShort) == Status::ok, "gpu_error_stop: a list runs before the failure");
+
+    const std::uint64_t e0 = cb_errors(e);
+    gta6rt::metal::inject_command_buffer_failure(e.q);
+    auto failed = list();
+    const bool executed = run(e, *failed);
+    const Status idle = e.q->wait_idle(kShort);
+    Status later[2] = {Status::ok, Status::ok};
+    bool closed = true;
+    for (Status& st : later) {
+        auto l = list();
+        if (l->close() != Status::ok) {
+            closed = false;
+            continue;
+        }
+        CommandList* ls[] = {l.get()};
+        st = e.q->execute(ls);
+    }
+    const Status idle2 = e.q->wait_idle(kShort);
+    std::printf("gpu_error_stop: execute with the injected failure %s; wait_idle %s; two later executes %s, %s; "
+                "wait_idle %s; command buffer errors +%llu\n",
+                executed ? "ok" : "failed", status_name(idle), status_name(later[0]), status_name(later[1]),
+                status_name(idle2), (unsigned long long)(cb_errors(e) - e0));
+    CHECK(executed, "gpu_error_stop: execute returns ok (errors are reported by wait_idle)");
+    CHECK(idle == Status::device_lost, "gpu_error_stop: the next wait_idle reports device_lost");
+    CHECK(cb_errors(e) - e0 == 1, "gpu_error_stop: one command buffer error counted");
+    CHECK(closed, "gpu_error_stop: the later lists close");
+    CHECK(later[0] == Status::device_lost && later[1] == Status::device_lost,
+          "gpu_error_stop: every later execute answers device_lost");
+    CHECK(idle2 == Status::ok || idle2 == Status::device_lost, "gpu_error_stop: wait_idle returns after the stop (%s)",
+          status_name(idle2));
+}
+
 // What shader validation does with a load outside its buffer (measured, round-2 review response): it reports the
 // load on stderr, the load reads zero, and the command buffer completes without an error. So validation cannot drive
 // the device_lost path of DESIGN 3.12; only a real GPU fault or timeout can. Without validation the same load would be
@@ -806,6 +862,7 @@ int main(int argc, char** argv) {
     if (!opt.only.empty() && opt.wants("readback_repeat")) readback_repeat(e);
     if (!opt.only.empty() && opt.wants("gpu_error")) gpu_error(e);
     if (!opt.only.empty() && opt.wants("validation_fault")) validation_fault(e);
+    if (!opt.only.empty() && opt.wants("gpu_error_stop")) gpu_error_stop(e);
     queue->wait_idle(std::getenv("GTA6RT_METAL_NO_ERROR_REPAIR") ? 1'000'000'000ull : 10'000'000'000ull);
     test::print_stats(dev->stats());
     return test::finish("metal_test_hazards");
